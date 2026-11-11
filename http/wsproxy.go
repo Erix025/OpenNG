@@ -86,14 +86,7 @@ func (w *WebsocketProxy) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 
 	upgrader := defaultUpgrader
 
-	// Only pass those headers to the upgrader.
-	upgradeHeader := http.Header{}
-	if hdr := resp.Header.Get("Sec-Websocket-Protocol"); hdr != "" {
-		upgradeHeader.Set("Sec-Websocket-Protocol", hdr)
-	}
-	if hdr := resp.Header.Get("Set-Cookie"); hdr != "" {
-		upgradeHeader.Set("Set-Cookie", hdr)
-	}
+	upgradeHeader := websocketUpgradeHeaders(resp.Header)
 
 	// Now upgrade the existing incoming request to a WebSocket connection.
 	// Also pass the header that we gathered from the Dial handshake.
@@ -157,4 +150,18 @@ func (w *WebsocketProxy) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	if e, ok := err.(*websocket.CloseError); !ok || e.Code == websocket.CloseAbnormalClosure {
 		log.Printf(message, err)
 	}
+}
+
+func websocketUpgradeHeaders(response http.Header) http.Header {
+	upgradeHeader := http.Header{}
+	for _, name := range []string{
+		"Sec-Websocket-Protocol",
+		"Set-Cookie",
+		"X-Paseo-Session-Protocol",
+	} {
+		if value := response.Get(name); value != "" {
+			upgradeHeader.Set(name, value)
+		}
+	}
+	return upgradeHeader
 }

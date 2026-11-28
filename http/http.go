@@ -155,18 +155,22 @@ func newReqID() string {
 }
 
 func (h *Midware) preparetls(_ http.ResponseWriter, r *http.Request, conn *tcp.Conn) {
-	if r.TLS == nil {
-		head := conn.Head()
-		if head > 1 {
-			if conn.Protocol()[head-1] == "TLS" {
-				if conn, ok := conn.TopConn().(*utils.RwConn); ok {
-					r.TLS = new(tls.ConnectionState)
-					*r.TLS = conn.Rawconn.(*tls.Conn).ConnectionState()
-				}
-			}
+	if r.TLS != nil || conn == nil {
+		return
+	}
+	// The TLS detector stores the ClientHello under KeyTLS. Relying on the
+	// protocol chain and TopConn type works for some transports but not all;
+	// a nil r.TLS makes the reverse proxy send X-Forwarded-Proto: http for
+	// HTTPS requests.
+	if _, ok := conn.Load(tcp.KeyTLS); !ok {
+		return
+	}
+	r.TLS = new(tls.ConnectionState)
+	if top, ok := conn.TopConn().(*utils.RwConn); ok {
+		if tc, ok := top.Rawconn.(*tls.Conn); ok {
+			*r.TLS = tc.ConnectionState()
 		}
 	}
-
 }
 
 func (h *Midware) head(rw http.ResponseWriter, r *http.Request, conn *tcp.Conn) {
